@@ -1,0 +1,4 @@
+project_id = "cjcyvhsmkdzburzsuxnb"
+
+[functions.analyze-thyroid]
+verify_jwt = false

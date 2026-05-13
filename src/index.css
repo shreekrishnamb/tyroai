@@ -1,0 +1,153 @@
+@import url('https://fonts.googleapis.com/css2?family=DM+Sans:ital,opsz,wght@0,9..40,300;0,9..40,400;0,9..40,500;0,9..40,600;0,9..40,700;1,9..40,400&family=Inter:wght@300;400;500;600;700&display=swap');
+
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+@layer base {
+  :root {
+    --background: 210 20% 98%;
+    --foreground: 210 40% 11%;
+
+    --card: 0 0% 100%;
+    --card-foreground: 210 40% 11%;
+
+    --popover: 0 0% 100%;
+    --popover-foreground: 210 40% 11%;
+
+    --primary: 196 80% 36%;
+    --primary-foreground: 0 0% 100%;
+
+    --secondary: 196 30% 94%;
+    --secondary-foreground: 196 80% 26%;
+
+    --muted: 210 20% 95%;
+    --muted-foreground: 210 15% 45%;
+
+    --accent: 168 60% 40%;
+    --accent-foreground: 0 0% 100%;
+
+    --destructive: 0 72% 51%;
+    --destructive-foreground: 0 0% 100%;
+
+    --border: 210 20% 90%;
+    --input: 210 20% 90%;
+    --ring: 196 80% 36%;
+
+    --radius: 0.75rem;
+
+    /* Custom medical tokens */
+    --medical-blue: 196 80% 36%;
+    --medical-teal: 168 60% 40%;
+    --medical-navy: 210 50% 15%;
+    --medical-light: 196 40% 97%;
+    --medical-warning: 38 92% 50%;
+    --medical-success: 152 60% 40%;
+    --medical-danger: 0 72% 51%;
+    --medical-stage1: 152 60% 40%;
+    --medical-stage2: 38 92% 50%;
+    --medical-stage3: 25 95% 53%;
+    --medical-stage4: 0 72% 51%;
+
+    --gradient-hero: linear-gradient(135deg, hsl(196 80% 36%), hsl(168 60% 40%));
+    --gradient-card: linear-gradient(145deg, hsl(0 0% 100%), hsl(196 40% 97%));
+    --shadow-card: 0 4px 24px -4px hsl(196 80% 36% / 0.08);
+    --shadow-elevated: 0 12px 40px -8px hsl(196 80% 36% / 0.15);
+
+    --sidebar-background: 0 0% 98%;
+    --sidebar-foreground: 240 5.3% 26.1%;
+    --sidebar-primary: 240 5.9% 10%;
+    --sidebar-primary-foreground: 0 0% 98%;
+    --sidebar-accent: 240 4.8% 95.9%;
+    --sidebar-accent-foreground: 240 5.9% 10%;
+    --sidebar-border: 220 13% 91%;
+    --sidebar-ring: 217.2 91.2% 59.8%;
+  }
+
+  .dark {
+    --background: 210 30% 8%;
+    --foreground: 210 20% 95%;
+
+    --card: 210 25% 12%;
+    --card-foreground: 210 20% 95%;
+
+    --popover: 210 25% 12%;
+    --popover-foreground: 210 20% 95%;
+
+    --primary: 196 80% 45%;
+    --primary-foreground: 0 0% 100%;
+
+    --secondary: 210 25% 18%;
+    --secondary-foreground: 196 30% 80%;
+
+    --muted: 210 20% 16%;
+    --muted-foreground: 210 15% 60%;
+
+    --accent: 168 60% 45%;
+    --accent-foreground: 0 0% 100%;
+
+    --destructive: 0 62% 50%;
+    --destructive-foreground: 0 0% 100%;
+
+    --border: 210 20% 20%;
+    --input: 210 20% 20%;
+    --ring: 196 80% 45%;
+
+    --gradient-hero: linear-gradient(135deg, hsl(196 80% 45%), hsl(168 60% 45%));
+    --gradient-card: linear-gradient(145deg, hsl(210 25% 12%), hsl(210 25% 15%));
+    --shadow-card: 0 4px 24px -4px hsl(0 0% 0% / 0.3);
+    --shadow-elevated: 0 12px 40px -8px hsl(0 0% 0% / 0.5);
+
+    --sidebar-background: 210 25% 10%;
+    --sidebar-foreground: 210 20% 90%;
+    --sidebar-primary: 210 20% 95%;
+    --sidebar-primary-foreground: 210 25% 10%;
+    --sidebar-accent: 210 20% 16%;
+    --sidebar-accent-foreground: 210 20% 90%;
+    --sidebar-border: 210 20% 18%;
+    --sidebar-ring: 196 80% 45%;
+  }
+}
+
+@layer base {
+  * {
+    @apply border-border;
+  }
+
+  body {
+    @apply bg-background text-foreground font-sans antialiased;
+    font-family: 'DM Sans', 'Inter', sans-serif;
+  }
+
+  h1, h2, h3, h4, h5, h6 {
+    font-family: 'Inter', sans-serif;
+    @apply font-semibold tracking-tight;
+  }
+}
+
+@layer utilities {
+  .gradient-hero {
+    background: var(--gradient-hero);
+  }
+  .gradient-card {
+    background: var(--gradient-card);
+  }
+  .shadow-card {
+    box-shadow: var(--shadow-card);
+  }
+  .shadow-elevated {
+    box-shadow: var(--shadow-elevated);
+  }
+  .text-medical-blue {
+    color: hsl(var(--medical-blue));
+  }
+  .bg-medical-light {
+    background-color: hsl(var(--medical-light));
+  }
+  .text-medical-navy {
+    color: hsl(var(--medical-navy));
+  }
+  .bg-medical-navy {
+    background-color: hsl(var(--medical-navy));
+  }
+}
