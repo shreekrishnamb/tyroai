@@ -2,8 +2,8 @@
  * THYROID GUARDIAN AI - CLOUD ANALYSIS ENGINE (V2.0)
  * -------------------------------------------------
  * ARCHITECTURAL RESEARCH:
- * 1. MULTIMODAL INFERENCE: Implements Gemini-Flash-Latest for simultaneous visual and 
- *    textual analysis, leveraging high-availability endpoints to prevent diagnostic timeouts.
+ * 1. MULTIMODAL INFERENCE: Uses Groq's vision-capable model for simultaneous visual and 
+ *    textual analysis, returning a strict JSON schema for clinical parsing.
  * 2. STRUCTURED CLINICAL OUTPUT: Uses JSON-mode 'Tool Calling' to force the AI to return 
  *    TI-RADS features in a strict, validated schema compatible with the medical engine.
  * 3. ZERO-LATENCY PIPELINE: Optimized for Edge Runtime (Deno) to process DICOM/JPEG 
@@ -34,79 +34,87 @@ serve(async (req) => {
       });
     }
 
-    const GEMINI_API_KEY = Deno.env.get("GEMINI_API_KEY") || "AIzaSyB1Hywrr-eMmZKnTTbG3_thI7a4UkqAjD4";
+    const GROQ_API_KEY = Deno.env.get("GROQ_API_KEY");
+    if (!GROQ_API_KEY) {
+      return new Response(JSON.stringify({ error: "Missing GROQ_API_KEY" }), {
+        status: 500,
+        headers: { ...corsHeaders, "Content-Type": "application/json" },
+      });
+    }
     const base64Image = image.includes(",") ? image.split(",")[1] : image;
 
     // HIGH-AVAILABILITY MULTIMODAL ENGINE
-    const geminiBody = {
-      contents: [{
-        role: "user",
-        parts: [
-          { text: `You are a lead endocrine radiologist. Analyze this thyroid ultrasound for TI-RADS classification. Size: ${tumorSize}cm. Be extremely precise in identifying the glandular position (Left Lobe, Right Lobe, or Isthmus). Provide EXACT x and y coordinates (0 to 1) for the 'suspicious_region' that centers precisely on the primary nodule seen in the image. Provide detailed clinical reasoning.` },
-          { inline_data: { mime_type: "image/jpeg", data: base64Image } }
-        ]
-      }],
-      tools: [{
-        functionDeclarations: [{
-          name: "provide_tirads_classification",
-          description: "Provide TI-RADS",
-          parameters: {
-            type: "OBJECT",
-            properties: {
-              classification: { type: "STRING", enum: ["Benign", "Suspicious", "Highly Suspicious"] },
-              features: {
-                type: "OBJECT",
-                properties: {
-                  microcalcifications: { type: "BOOLEAN" },
-                  irregular_margins: { type: "BOOLEAN" },
-                  hypoechogenicity: { type: "BOOLEAN" },
-                  taller_than_wide: { type: "BOOLEAN" },
-                  composition: { type: "STRING", enum: ["Solid", "Mixed", "Cystic"] },
-                },
-                required: ["microcalcifications", "irregular_margins", "hypoechogenicity", "taller_than_wide", "composition"],
-              },
-              suspicious_region: { 
-                type: "OBJECT", 
-                properties: { x: { type: "NUMBER" }, y: { type: "NUMBER" }, radius: { type: "NUMBER" } }, 
-                required: ["x", "y", "radius"] 
-              },
-              raw_confidence: { type: "NUMBER" },
-              tumor_location: { type: "STRING", enum: ["Left Lobe", "Right Lobe", "Isthmus"] },
-              tumor_foci: { 
-                type: "ARRAY", 
-                items: { type: "OBJECT", properties: { location: { type: "STRING" }, size_cm: { type: "NUMBER" }, shape: { type: "STRING" } }, required: ["location", "size_cm", "shape"] } 
-              },
-              assessment: { type: "STRING" },
-              recommendations: { type: "ARRAY", items: { type: "STRING" } },
-              additional_tests: { type: "ARRAY", items: { type: "STRING" } },
-            },
-            required: ["classification", "features", "suspicious_region", "raw_confidence", "tumor_location", "tumor_foci", "assessment", "recommendations", "additional_tests"],
-          },
-        }],
-      }],
-      tool_config: { function_calling_config: { mode: "ANY", allowed_function_names: ["provide_tirads_classification"] } },
+    const systemPrompt = [
+      "You are a senior endocrine radiologist.",
+      "Return ONLY valid JSON (no markdown, no prose).",
+      "Schema: {classification, features, suspicious_region, raw_confidence, tumor_location, tumor_foci, assessment, recommendations, additional_tests}.",
+      "Use TI-RADS style reasoning: composition, echogenicity, shape, margin, echogenic foci.",
+      "Map features carefully: microcalcifications = echogenic foci; irregular_margins = irregular or lobulated; hypoechogenicity = hypoechoic or markedly hypoechoic; taller_than_wide = AP > transverse.",
+      "Classification guidance: Benign when no suspicious features; Suspicious when some; Highly Suspicious when multiple high-risk features (microcalcifications, irregular margins, marked hypoechogenicity, taller-than-wide).",
+      "classification: one of Benign | Suspicious | Highly Suspicious.",
+      "features: {microcalcifications:boolean, irregular_margins:boolean, hypoechogenicity:boolean, taller_than_wide:boolean, composition: Solid|Mixed|Cystic}.",
+      "suspicious_region: {x:number(0-1), y:number(0-1), radius:number(0-1)} centered on primary nodule.",
+      "raw_confidence: number between 0 and 1.",
+      "tumor_location: Left Lobe | Right Lobe | Isthmus.",
+      "tumor_foci: array of {location, size_cm:number, shape}. If only one, include one item.",
+      "assessment: concise clinical reasoning (2-4 sentences).",
+      "recommendations/additional_tests: arrays of strings."
+    ].join(" ");
+    const userPrompt = [
+      `Analyze this thyroid ultrasound for TI-RADS classification. Estimated size: ${tumorSize} cm.`,
+      "Identify the primary nodule and provide precise coordinates for suspicious_region.",
+      "If the nodule is unclear, still provide best-estimate values and lower raw_confidence.",
+      "Do not include any fields outside the schema."
+    ].join(" ");
+    const groqBody = {
+      model: "meta-llama/llama-4-scout-17b-16e-instruct",
+      temperature: 0.2,
+      response_format: { type: "json_object" },
+      messages: [
+        { role: "system", content: systemPrompt },
+        {
+          role: "user",
+          content: [
+            { type: "text", text: userPrompt },
+            { type: "image_url", image_url: { url: `data:image/jpeg;base64,${base64Image}` } }
+          ]
+        }
+      ]
     };
 
     // CALLING HIGH-AVAILABILITY MODEL
-    const response = await fetch(
-      `https://generativelanguage.googleapis.com/v1beta/models/gemini-1.5-flash:generateContent?key=${GEMINI_API_KEY}`,
-      { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(geminiBody) }
-    );
+    const response = await fetch("https://api.groq.com/openai/v1/chat/completions", {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+        "Authorization": `Bearer ${GROQ_API_KEY}`
+      },
+      body: JSON.stringify(groqBody)
+    });
 
     const data = await response.json();
-    
-    if (data.error) {
-      console.error("Gemini API Error:", JSON.stringify(data.error, null, 2));
-      return new Response(JSON.stringify({ error: "AI Gateway Error", details: data.error.message }), {
+    if (!response.ok) {
+      console.error("Groq API Error:", JSON.stringify(data, null, 2));
+      return new Response(JSON.stringify({ error: "AI Gateway Error", details: data?.error?.message || "Groq request failed" }), {
         status: 502,
         headers: { ...corsHeaders, "Content-Type": "application/json" },
       });
     }
 
-    const analysis = data.candidates?.[0]?.content?.parts?.find(p => p.functionCall)?.functionCall?.args;
-
-    if (!analysis) {
+    const content = data?.choices?.[0]?.message?.content;
+    if (!content) {
       return new Response(JSON.stringify({ error: "AI Failed to Structure Results", raw: data }), {
+        status: 502,
+        headers: { ...corsHeaders, "Content-Type": "application/json" },
+      });
+    }
+
+    let analysis;
+    try {
+      analysis = JSON.parse(content);
+    } catch (e) {
+      console.error("AI JSON Parse Error:", content);
+      return new Response(JSON.stringify({ error: "AI Returned Invalid JSON", raw: content }), {
         status: 502,
         headers: { ...corsHeaders, "Content-Type": "application/json" },
       });

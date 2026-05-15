@@ -82,16 +82,17 @@ export function runMedicalEngine(
   tumorSize: number
 ): ClinicalResult {
   const calibrated = calibrateConfidence(rawConfidence);
+  const stage = sizeToStage(tumorSize);
+  const stageLabel = `Stage ${stage === 1 ? "I" : stage === 2 ? "II" : "III+"} (tentative)`;
 
   if (classification === "Highly Suspicious") {
-    const stage = sizeToStage(tumorSize);
     return {
       cancerType: "Possible Papillary Thyroid Carcinoma (unconfirmed)",
       risk: "High",
       urgency: "immediate",
       timeline: "Within 1-2 weeks",
       stage,
-      stageLabel: `Stage ${stage === 1 ? "I" : stage === 2 ? "II" : "III+"} (tentative)`,
+      stageLabel,
       calibratedConfidence: calibrated,
       clinicalCertainty: "Requires biopsy confirmation",
     };
@@ -103,8 +104,8 @@ export function runMedicalEngine(
       risk: "Moderate",
       urgency: "soon",
       timeline: "Within 2-4 weeks",
-      stage: null,
-      stageLabel: "Not assigned",
+      stage,
+      stageLabel,
       calibratedConfidence: calibrated,
       clinicalCertainty: "Requires biopsy confirmation",
     };
@@ -116,8 +117,8 @@ export function runMedicalEngine(
     risk: "Low",
     urgency: "routine",
     timeline: "6-12 month follow-up",
-    stage: null,
-    stageLabel: "Not applicable",
+    stage,
+    stageLabel,
     calibratedConfidence: calibrated,
     clinicalCertainty: "Routine monitoring recommended",
   };

@@ -314,7 +314,7 @@ const AdminDashboard = () => {
                     </div>
                   </div>
                   <Badge variant={a.tumor_detected ? "destructive" : "secondary"} className="text-xs">
-                    {a.tumor_detected ? `Stage ${a.stage}` : "Clear"}
+                    {a.tumor_detected ? `Stage ${a.stage ?? "N/A"}` : "Clear"}
                   </Badge>
                 </div>
               ))}
@@ -335,7 +335,7 @@ const AdminDashboard = () => {
                   <AlertTriangle className="h-4 w-4 text-destructive shrink-0" />
                   <div className="min-w-0">
                     <p className="text-sm font-medium text-foreground truncate">
-                      {a.cancer_type || "Unknown Type"} — Stage {a.stage}
+                      {a.cancer_type || "Unknown Type"} — Stage {a.stage ?? "N/A"}
                     </p>
                     <p className="text-xs text-muted-foreground">
                       {a.tumor_location || "Location N/A"} · {format(parseISO(a.created_at), "MMM d, yyyy")}

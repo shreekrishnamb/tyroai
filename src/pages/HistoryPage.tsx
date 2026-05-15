@@ -16,7 +16,7 @@ interface AnalysisRow {
   id: string;
   tumor_detected: boolean;
   tumor_size: number;
-  stage: number;
+  stage: number | null;
   confidence: number;
   cancer_type: string | null;
   tumor_location: string | null;
@@ -93,7 +93,7 @@ const HistoryPage = () => {
     setSelectedResult({
       tumorDetected: row.tumor_detected,
       tumorSize: row.tumor_size,
-      stage: row.stage as 1 | 2 | 3 | 4,
+      stage: (row.stage ?? null) as 1 | 2 | 3 | 4 | null,
       confidence: row.confidence,
       recommendations: row.ai_recommendations || [],
       imageUrl: row.image_url || "",

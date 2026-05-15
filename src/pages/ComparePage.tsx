@@ -11,7 +11,7 @@ interface CompareRow {
   id: string;
   tumor_detected: boolean;
   tumor_size: number;
-  stage: number;
+  stage: number | null;
   confidence: number;
   cancer_type: string | null;
   tumor_location: string | null;
@@ -73,7 +73,9 @@ const ComparePage = () => {
                 <div className="grid grid-cols-2 gap-3 mb-4">
                   <div className="rounded-lg bg-secondary p-3">
                     <p className="text-xs text-muted-foreground">Stage</p>
-                    <p className={`text-lg font-bold ${stageColors[a.stage] || "text-foreground"}`}>{a.stage}</p>
+                    <p className={`text-lg font-bold ${a.stage ? (stageColors[a.stage] || "text-foreground") : "text-muted-foreground"}`}>
+                      {a.stage ?? "N/A"}
+                    </p>
                   </div>
                   <div className="rounded-lg bg-secondary p-3">
                     <p className="text-xs text-muted-foreground">Tumor Size</p>

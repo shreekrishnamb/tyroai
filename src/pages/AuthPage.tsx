@@ -14,11 +14,16 @@ const AuthPage = () => {
   const [password, setPassword] = useState("");
   const [fullName, setFullName] = useState("");
   const [loading, setLoading] = useState(false);
+  const [authError, setAuthError] = useState<string | null>(null);
   const navigate = useNavigate();
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     setLoading(true);
+    setAuthError(null);
+
+    // Log the runtime Supabase URL to confirm env wiring.
+    console.log("Supabase URL (runtime):", import.meta.env.VITE_SUPABASE_URL);
 
     try {
       if (isLogin) {
@@ -39,7 +44,10 @@ const AuthPage = () => {
         toast.success("Account created! Please check your email to verify your account.");
       }
     } catch (err) {
-      toast.error(err instanceof Error ? err.message : "Authentication failed");
+      const message = err instanceof Error ? err.message : "Authentication failed";
+      console.error("Auth error:", message);
+      setAuthError(message);
+      toast.error(message);
     } finally {
       setLoading(false);
     }
@@ -121,6 +129,12 @@ const AuthPage = () => {
                 <><Loader2 className="mr-2 h-4 w-4 animate-spin" /> Please wait...</>
               ) : isLogin ? "Sign In" : "Create Account"}
             </Button>
+
+            {authError && (
+              <div className="rounded-lg border border-destructive/40 bg-destructive/10 px-3 py-2 text-xs text-destructive">
+                {authError}
+              </div>
+            )}
 
             {isLogin && (
               <div className="text-center">

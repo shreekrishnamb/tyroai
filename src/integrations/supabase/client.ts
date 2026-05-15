@@ -5,6 +5,31 @@ import type { Database } from './types';
 const SUPABASE_URL = import.meta.env.VITE_SUPABASE_URL;
 const SUPABASE_PUBLISHABLE_KEY = import.meta.env.VITE_SUPABASE_PUBLISHABLE_KEY;
 
+const getProjectRef = (url: string): string | null => {
+  try {
+    const host = new URL(url).host;
+    return host.split(".")[0] || null;
+  } catch {
+    return null;
+  }
+};
+
+const purgeOldSupabaseKeys = () => {
+  if (typeof window === "undefined") return;
+  const projectRef = getProjectRef(SUPABASE_URL);
+  if (!projectRef) return;
+
+  // Remove cached auth tokens from older Supabase projects.
+  for (const key of Object.keys(localStorage)) {
+    if (key.startsWith("sb-") && !key.includes(projectRef)) {
+      localStorage.removeItem(key);
+    }
+  }
+};
+
+purgeOldSupabaseKeys();
+console.log("Supabase URL (init):", SUPABASE_URL);
+
 // Import the supabase client like this:
 // import { supabase } from "@/integrations/supabase/client";
 

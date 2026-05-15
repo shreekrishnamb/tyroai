@@ -1,10 +1,10 @@
 import requests
 import json
 
-url = "https://cjcyvhsmkdzburzsuxnb.supabase.co/functions/v1/analyze-thyroid"
+url = "https://jqpmwgkazayczkribfsd.supabase.co/functions/v1/analyze-thyroid"
 headers = {
     "Content-Type": "application/json",
-    "Authorization": "Bearer sb_publishable_ORrHp2VYJfFzxZ5upZHD-Q_qq5CFnln"
+    "Authorization": "Bearer sb_publishable_uMutOYyQMb8JFLhb1LEtbA_zsbFsMPA"
 }
 payload = {
     "image": "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==",

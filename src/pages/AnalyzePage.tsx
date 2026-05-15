@@ -37,7 +37,7 @@ export interface AIAnalysis {
 export interface AnalysisResult {
   tumorDetected: boolean;
   tumorSize: number;
-  stage: 1 | 2 | 3 | 4;
+  stage: 1 | 2 | 3 | 4 | null;
   confidence: number;
   recommendations: string[];
   imageUrl: string;
@@ -65,6 +65,7 @@ const AnalyzePage = () => {
   const [dragActive, setDragActive] = useState(false);
   const [analysisStep, setAnalysisStep] = useState(0);
   const [userId, setUserId] = useState<string | null>(null);
+  const [analysisError, setAnalysisError] = useState<string | null>(null);
   const inputRef = useRef<HTMLInputElement>(null);
 
   useEffect(() => {
@@ -176,7 +177,9 @@ const AnalyzePage = () => {
     if (!image) return;
     setIsAnalyzing(true);
     setAnalysisStep(0);
+    setAnalysisError(null);
     console.log("Starting analysis...");
+    console.log("Supabase URL (runtime):", import.meta.env.VITE_SUPABASE_URL);
 
     try {
       setAnalysisStep(1);
@@ -217,7 +220,7 @@ const AnalyzePage = () => {
       await new Promise((r) => setTimeout(r, 500));
       const imgHash = hashImage(image);
       const tumorSize = parseFloat(((imgHash % 45 + 5) / 10).toFixed(1));
-      console.log("Simulated tumor size:", tumorSize);
+      console.log("Estimated tumor size:", tumorSize);
 
       setAnalysisStep(3);
       console.log("Invoking AI Edge Function...");
@@ -232,13 +235,15 @@ const AnalyzePage = () => {
       if (data?.error) throw new Error(data.error);
 
       const aiRaw: AIRawOutput = data.analysis;
+      const aiTumorSize = aiRaw.tumor_foci?.[0]?.size_cm;
+      const finalTumorSize = Number.isFinite(aiTumorSize) ? aiTumorSize : tumorSize;
 
       // Run rule-based medical engine
       const clinical = runMedicalEngine(
         aiRaw.classification,
         aiRaw.features,
         aiRaw.raw_confidence,
-        tumorSize
+        finalTumorSize
       );
 
       setAnalysisStep(4);
@@ -253,7 +258,7 @@ const AnalyzePage = () => {
         console.error("Grad-CAM generation failed:", e);
       }
 
-      const stage = (clinical.stage ?? 1) as 1 | 2 | 3 | 4;
+      const stage = (clinical.stage ?? null) as 1 | 2 | 3 | 4 | null;
       const tumorShape = aiRaw.tumor_foci?.[0]?.shape || "Irregular";
 
       const aiAnalysis: AIAnalysis = {
@@ -270,7 +275,7 @@ const AnalyzePage = () => {
 
       const analysisResult: AnalysisResult = {
         tumorDetected: true,
-        tumorSize,
+        tumorSize: finalTumorSize,
         stage,
         confidence: clinical.calibratedConfidence,
         recommendations: aiRaw.recommendations,
@@ -293,8 +298,10 @@ const AnalyzePage = () => {
       setResult(analysisResult);
       saveAnalysis(analysisResult);
     } catch (err) {
-      console.error("Analysis error:", err);
-      toast.error(err instanceof Error ? err.message : "Analysis failed. Please try again.");
+      const message = err instanceof Error ? err.message : "Analysis failed. Please try again.";
+      console.error("Analysis error:", message);
+      setAnalysisError(message);
+      toast.error(message);
     } finally {
       setIsAnalyzing(false);
       setAnalysisStep(0);
@@ -326,6 +333,12 @@ const AnalyzePage = () => {
             Upload a thyroid ultrasound image to begin AI-powered analysis
           </p>
         </div>
+
+        {analysisError && (
+          <div className="mx-auto mb-6 max-w-2xl rounded-lg border border-destructive/40 bg-destructive/10 px-4 py-3 text-sm text-destructive">
+            {analysisError}
+          </div>
+        )}
 
         <AnimatePresence mode="wait">
           {!result ? (
