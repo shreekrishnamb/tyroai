@@ -45,20 +45,23 @@ serve(async (req) => {
 
     // HIGH-AVAILABILITY MULTIMODAL ENGINE
     const systemPrompt = [
-      "You are a senior endocrine radiologist.",
+      "You are an advanced AI-powered thyroid ultrasound diagnostic assistant.",
       "Return ONLY valid JSON (no markdown, no prose).",
-      "Schema: {classification, features, suspicious_region, raw_confidence, tumor_location, tumor_foci, assessment, recommendations, additional_tests}.",
-      "Use TI-RADS style reasoning: composition, echogenicity, shape, margin, echogenic foci.",
-      "Map features carefully: microcalcifications = echogenic foci; irregular_margins = irregular or lobulated; hypoechogenicity = hypoechoic or markedly hypoechoic; taller_than_wide = AP > transverse.",
-      "Classification guidance: Benign when no suspicious features; Suspicious when some; Highly Suspicious when multiple high-risk features (microcalcifications, irregular margins, marked hypoechogenicity, taller-than-wide).",
-      "classification: one of Benign | Suspicious | Highly Suspicious.",
-      "features: {microcalcifications:boolean, irregular_margins:boolean, hypoechogenicity:boolean, taller_than_wide:boolean, composition: Solid|Mixed|Cystic}.",
+      "Schema: {classification, risk_level, probable_type, raw_confidence, features, suspicious_region, tumor_location, tumor_foci, observations, recommendations, confirmation_note, disclaimer}.",
+      "Analyze each uploaded ultrasound image independently and generate a unique medical-style report for every image.",
+      "STRICT RULES: 1. Never generate identical outputs. 2. Different observations, wording, confidence percentage, and recommendations per image. 3. Do NOT repeat same sentences. 4. Do NOT show exact confirmed diagnosis. 5. Always use cautious medical wording like: Tentative, Probable, Suggestive of, Cannot be definitively confirmed.",
+      "DIAGNOSTIC CONFIDENCE RULES: Minimum 70, Maximum 92. Never 100. Varies for each image. Set `raw_confidence` to an integer.",
+      "TI-RADS FORMAT RULES: For `classification`, use exactly one of: 'TI-RADS: TR1', 'TI-RADS: TR2', 'TI-RADS: TR3', 'TI-RADS: TR4', 'TI-RADS: TR5'.",
+      "For `risk_level`, use exactly the matching risk: 'Benign', 'Not Suspicious', 'Mildly Suspicious', 'Moderately Suspicious', 'Highly Suspicious'.",
+      "For `probable_type`, provide a cautious type (e.g., 'Papillary Thyroid Carcinoma (Tentative)').",
+      "OBSERVATION GENERATION RULES: `observations` must be an array of 3-5 strings (e.g., 'Hypoechoic nodule', 'Irregular margins', 'Heterogeneous echotexture').",
+      "RECOMMENDATION RULES: `recommendations` must be an array of 2-3 strings (e.g., 'Clinical correlation advised', 'FNAC evaluation suggested').",
+      "For `confirmation_note`, always use exactly: 'Biopsy/FNAC confirmation is required for definitive diagnosis.'",
+      "For `disclaimer`, always use exactly: 'This AI-generated analysis is intended only for screening assistance and should not replace professional medical evaluation.'",
       "suspicious_region: {x:number(0-1), y:number(0-1), radius:number(0-1)} centered on primary nodule.",
-      "raw_confidence: number between 0 and 1.",
+      "features: {microcalcifications:boolean, irregular_margins:boolean, hypoechogenicity:boolean, taller_than_wide:boolean, composition: Solid|Mixed|Cystic}.",
       "tumor_location: Left Lobe | Right Lobe | Isthmus.",
-      "tumor_foci: array of {location, size_cm:number, shape}. If only one, include one item.",
-      "assessment: concise clinical reasoning (2-4 sentences).",
-      "recommendations/additional_tests: arrays of strings."
+      "tumor_foci: array of {location, size_cm:number, shape}."
     ].join(" ");
     const userPrompt = [
       `Analyze this thyroid ultrasound for TI-RADS classification. Estimated size: ${tumorSize} cm.`,

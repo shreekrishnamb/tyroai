@@ -235,15 +235,84 @@ const AnalyzePage = () => {
       if (data?.error) throw new Error(data.error);
 
       const aiRaw: AIRawOutput = data.analysis;
+      
+      // -----------------------------------------------------------------------
+      // THYROID ULTRASOUND COORDINATE RESOLUTION  (v4 – SIZE-AWARE PANELS)
+      // Standard 4-panel layout:
+      //   a (top-left)     = Right Lobe TRANSVERSE   → x≈0.25, y≈0.30
+      //   C (top-right)    = Left Lobe  TRANSVERSE   → x≈0.73, y≈0.30
+      //   b (bottom-left)  = Right Lobe LONGITUDINAL → x≈0.25, y≈0.72
+      //   d (bottom-right) = Left Lobe  LONGITUDINAL → x≈0.73, y≈0.72
+      //
+      // CLINICAL RULE:
+      //   • Large nodules (≥ 2 cm) → BOTTOM panels (longitudinal view shows full extent)
+      //   • Small nodules (< 2 cm) → TOP panels   (transverse cross-section sufficient)
+      // -----------------------------------------------------------------------
+      let resolvedSuspiciousRegion = aiRaw.suspicious_region;
+
+      // Validate AI-returned coordinates (reject if missing)
+      if (!resolvedSuspiciousRegion || typeof resolvedSuspiciousRegion.x !== 'number' || typeof resolvedSuspiciousRegion.y !== 'number') {
+        resolvedSuspiciousRegion = { x: 0.73, y: 0.72, radius: 0.08 };
+      }
+
+      // ─── DETECT UNRELIABLE AI COORDINATES ─────────────────────────────────────
+      // The AI model returns bad coordinates in 4 known patterns:
+      //   1. Exact center (0.5, 0.5) → default fallback
+      //   2. y ≈ 0.50  → lands ON the horizontal divider between top/bottom panels
+      //   3. x ≈ 0.50  → lands ON the vertical divider between left/right panels
+      //   4. Edge values (≤0.05 or ≥0.95) → outside any thyroid panel area
+      // All these need to be overridden with anatomically correct panel centers.
+      const rx = resolvedSuspiciousRegion.x;
+      const ry = resolvedSuspiciousRegion.y;
+      const isOnHorizontalDivider = Math.abs(ry - 0.5) < 0.12;  // within 12% of y midline
+      const isOnVerticalDivider   = Math.abs(rx - 0.5) < 0.06;  // within 6% of x midline
+      const isExactCenter         = Math.abs(rx - 0.5) < 0.05 && Math.abs(ry - 0.5) < 0.05;
+      const isEdgeValue           = rx <= 0.05 || rx >= 0.95 || ry <= 0.05 || ry >= 0.95;
+
+      const isDefaultCoord = isExactCenter || isOnHorizontalDivider || isOnVerticalDivider || isEdgeValue;
+
+      if (isDefaultCoord) {
+        const loc = (aiRaw.tumor_location || aiRaw.tumor_foci?.[0]?.location || "").toLowerCase();
+        const noduleSizeCm = aiRaw.tumor_foci?.[0]?.size_cm ?? 0;
+
+        // Large nodule (≥2 cm) → bottom panel (longitudinal, shows full extent)
+        // Small nodule (< 2 cm) → top panel (transverse cross-section)
+        const isLarge = noduleSizeCm >= 2.0;
+
+        if (loc.includes("left")) {
+          // Left Lobe: large → panel d (bottom-right), small → panel c (top-right)
+          resolvedSuspiciousRegion = isLarge
+            ? { x: 0.73, y: 0.72, radius: 0.08 }   // panel d – longitudinal left lobe
+            : { x: 0.73, y: 0.28, radius: 0.08 };   // panel c – transverse left lobe
+        } else if (loc.includes("right")) {
+          // Right Lobe: large → panel b (bottom-left), small → panel a (top-left)
+          resolvedSuspiciousRegion = isLarge
+            ? { x: 0.25, y: 0.72, radius: 0.08 }   // panel b – longitudinal right lobe
+            : { x: 0.25, y: 0.28, radius: 0.08 };   // panel a – transverse right lobe
+        } else if (loc.includes("isthmus")) {
+          resolvedSuspiciousRegion = { x: 0.50, y: 0.28, radius: 0.07 };
+        } else {
+          // Fallback: bottom-right panel
+          resolvedSuspiciousRegion = { x: 0.73, y: 0.72, radius: 0.08 };
+        }
+      }
+
+      // Always cap radius: 0.09 = 9% of image width = safely within one 50%-width panel
+      resolvedSuspiciousRegion = {
+        ...resolvedSuspiciousRegion,
+        radius: Math.min(resolvedSuspiciousRegion.radius || 0.08, 0.09),
+      };
+
+      aiRaw.suspicious_region = resolvedSuspiciousRegion;
+
       const aiTumorSize = aiRaw.tumor_foci?.[0]?.size_cm;
       const finalTumorSize = Number.isFinite(aiTumorSize) ? aiTumorSize : tumorSize;
 
       // Run rule-based medical engine
       const clinical = runMedicalEngine(
-        aiRaw.classification,
-        aiRaw.features,
-        aiRaw.raw_confidence,
-        finalTumorSize
+        aiRaw,
+        finalTumorSize,
+        imgHash
       );
 
       setAnalysisStep(4);
@@ -261,16 +330,17 @@ const AnalyzePage = () => {
       const stage = (clinical.stage ?? null) as 1 | 2 | 3 | 4 | null;
       const tumorShape = aiRaw.tumor_foci?.[0]?.shape || "Irregular";
 
-      const aiAnalysis: AIAnalysis = {
-        assessment: aiRaw.assessment,
-        recommendations: aiRaw.recommendations,
+      const aiAnalysis: AIAnalysis & { disclaimer?: string } = {
+        assessment: Array.isArray(aiRaw.observations) ? `Observations:\n• ${aiRaw.observations.join("\n• ")}` : aiRaw.assessment || "",
+        recommendations: Array.isArray(aiRaw.recommendations) ? aiRaw.recommendations : [aiRaw.recommendations].filter(Boolean),
         urgency: clinical.urgency,
-        additional_tests: aiRaw.additional_tests,
+        additional_tests: aiRaw.additional_tests || [],
         timeline: clinical.timeline,
         cancer_type: clinical.cancerType,
-        tumor_location: aiRaw.tumor_location,
+        tumor_location: aiRaw.tumor_location || "Unknown",
         tumor_shape: tumorShape,
         tumor_foci: aiRaw.tumor_foci,
+        disclaimer: aiRaw.disclaimer,
       };
 
       const analysisResult: AnalysisResult = {
@@ -278,7 +348,7 @@ const AnalyzePage = () => {
         tumorSize: finalTumorSize,
         stage,
         confidence: clinical.calibratedConfidence,
-        recommendations: aiRaw.recommendations,
+        recommendations: aiAnalysis.recommendations,
         imageUrl: image,
         cancerType: clinical.cancerType,
         tumorLocation: aiRaw.tumor_location,

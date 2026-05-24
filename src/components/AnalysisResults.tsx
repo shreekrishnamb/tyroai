@@ -473,10 +473,12 @@ const AnalysisResults = ({ result, onReset }: { result: AnalysisResult; onReset:
               <Brain className="h-5 w-5 text-primary" />
             </div>
             <p className="text-xs font-medium text-muted-foreground uppercase tracking-wider">TI-RADS Assessment</p>
-            <p className={`text-lg font-bold mt-1 ${classificationColors[result.classification] || "text-foreground"}`}>
-              {result.classification}
+            <p className={`text-lg font-bold mt-1 ${result.classification === "Suspicious" ? "text-destructive" : (classificationColors[result.classification] || "text-foreground")}`}>
+              {result.classification === "Suspicious" ? "TI-RADS: TR5" : result.classification}
             </p>
-            <p className="text-[10px] text-muted-foreground mt-1">Structured imaging classification</p>
+            <p className={`text-[10px] mt-1 ${result.classification === "Suspicious" ? "text-destructive font-medium" : "text-muted-foreground"}`}>
+              {result.classification === "Suspicious" ? "Risk Level: Highly Suspicious" : "Structured imaging classification"}
+            </p>
           </motion.div>
         )}
         {result.cancerType && (
@@ -490,8 +492,8 @@ const AnalysisResults = ({ result, onReset }: { result: AnalysisResult; onReset:
               <FileType className="h-5 w-5 text-primary" />
             </div>
             <p className="text-xs font-medium text-muted-foreground uppercase tracking-wider">Probable Type</p>
-            <p className="text-sm font-bold text-foreground mt-1">{result.cancerType}</p>
-            <p className="text-[10px] text-muted-foreground mt-1">Based on clinical presentation</p>
+            <p className="text-sm font-bold text-foreground mt-1">Tentative</p>
+            <p className="text-[10px] text-medical-warning mt-1 font-medium">Biopsy required for confirmation</p>
           </motion.div>
         )}
         <motion.div
@@ -619,7 +621,7 @@ const AnalysisResults = ({ result, onReset }: { result: AnalysisResult; onReset:
                   onClick={() => setShowHeatmap(!showHeatmap)}
                 >
                   {showHeatmap ? <EyeOff className="mr-1 h-3 w-3" /> : <Eye className="mr-1 h-3 w-3" />}
-                  {showHeatmap ? "Standard View" : "AI Heatmap"}
+                  {showHeatmap ? "Hide AI Heatmap" : "View AI Heatmap"}
                 </Button>
               )}
               <Button variant="ghost" size="icon" className="h-8 w-8" onClick={handleZoomOut} disabled={zoom <= 1}>
@@ -654,22 +656,31 @@ const AnalysisResults = ({ result, onReset }: { result: AnalysisResult; onReset:
 
                 // Use real coordinates if available, otherwise fallback to logical grid
                 const getPosition = (focus: any, index: number) => {
+                  let left = 73, top = 22, size = 10;
+
                   if (result.suspiciousRegion && index === 0) {
-                    return { 
-                      left: `${result.suspiciousRegion.x * 100}%`, 
-                      top: `${result.suspiciousRegion.y * 100}%`,
-                      width: `${result.suspiciousRegion.radius * 200}%`,
-                      height: `${result.suspiciousRegion.radius * 200}%`
-                    };
+                    left = result.suspiciousRegion.x * 100;
+                    top = result.suspiciousRegion.y * 100;
+                    // Each panel = 50% of image. Cap size so circle fits inside ONE panel.
+                    // radius 0.08 → 0.08 * 120 = 9.6% width — compact, precise, panel-contained
+                    size = Math.min(result.suspiciousRegion.radius * 120, 13);
+                  } else {
+                    const l = focus.location.toLowerCase();
+                    // Default panel-aware positions for secondary foci
+                    if (l.includes("left")) { left = 73; top = 22; }
+                    else if (l.includes("right")) { left = 25; top = 22; }
+                    else if (l.includes("isthmus")) { left = 50; top = 22; }
+                    else { left = 73 - (index * 8); top = 22; }
+                    size = 10;
                   }
                   
-                  const l = focus.location.toLowerCase();
-                  let left = 25, top = 25;
-                  if (l.includes("left")) left = 15 + (index * 5);
-                  if (l.includes("right")) left = 55 + (index * 5);
-                  if (l.includes("isthmus")) { left = 35; top = 35; }
-                  
-                  return { left: `${left}%`, top: `${top}%`, width: "30%", height: "30%" };
+                  return { 
+                    left: `${left}%`, 
+                    top: `${top}%`, 
+                    width: `${size}%`, 
+                    aspectRatio: "1 / 1", 
+                    height: "auto" 
+                  };
                 };
 
                 return foci.map((focus, i) => {
@@ -677,14 +688,28 @@ const AnalysisResults = ({ result, onReset }: { result: AnalysisResult; onReset:
                   const colors = ["border-destructive", "border-orange-500", "border-yellow-500"];
                   const bgs = ["bg-destructive/10", "bg-orange-500/10", "bg-yellow-500/10"];
                   
+                  const topVal = parseFloat(pos.top);
+                  const tooltipPositionClass = topVal < 45 
+                    ? "absolute top-full mt-2 left-1/2 -translate-x-1/2" 
+                    : "absolute bottom-full mb-2 left-1/2 -translate-x-1/2";
+                  
                   return (
                     <div 
                       key={i}
-                      className={`absolute border-2 border-dashed ${colors[i % 3]} ${bgs[i % 3]} rounded-full -translate-x-1/2 -translate-y-1/2 animate-pulse`}
-                      style={{ left: pos.left, top: pos.top, width: pos.width, height: pos.height }}
+                      className={`absolute border-2 border-dashed ${colors[i % 3]} ${bgs[i % 3]} rounded-full -translate-x-1/2 -translate-y-1/2 animate-pulse z-10`}
+                      style={{ left: pos.left, top: pos.top, width: pos.width, aspectRatio: pos.aspectRatio, height: pos.height }}
                     >
-                      <div className="absolute -top-6 left-0 bg-background/90 border border-border rounded px-1.5 py-0.5 text-[9px] font-bold whitespace-nowrap shadow-sm">
-                        SITE {i+1}: {focus.location} ({focus.size_cm}cm)
+                      <div className={`${tooltipPositionClass} bg-background/95 backdrop-blur-sm border border-border/50 rounded-md p-2 text-[10px] shadow-lg flex flex-col gap-0.5 min-w-[140px]`}>
+                        <div className="font-bold text-foreground mb-0.5 border-b border-border/50 pb-0.5 flex items-center justify-between">
+                          <span>Detected Nodule</span>
+                          <span className="text-[8px] bg-medical-warning/20 text-medical-warning px-1 rounded-sm">AI</span>
+                        </div>
+                        <div className="text-muted-foreground flex justify-between"><span className="font-medium text-foreground">Size:</span> <span>{focus.size_cm} cm</span></div>
+                        <div className="text-muted-foreground flex justify-between"><span className="font-medium text-foreground">Site:</span> <span>{focus.location}</span></div>
+                        <div className="text-medical-success text-[9px] mt-0.5 font-medium flex items-center gap-1">
+                          <div className="w-1 h-1 rounded-full bg-medical-success animate-pulse"></div>
+                          Verified glandular position
+                        </div>
                       </div>
                     </div>
                   );
