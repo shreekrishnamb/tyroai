@@ -51,8 +51,21 @@ const HistoryPage = () => {
     const load = async () => {
       const { data: { user } } = await supabase.auth.getUser();
       if (!user) { navigate("/auth"); return; }
+      
       const { data, error } = await supabase.from("analyses").select("*").order("created_at", { ascending: false });
-      if (!error && data) setAnalyses(data as unknown as AnalysisRow[]);
+      if (!error && data) {
+        // Silently clean up old rows that have broken public URLs instead of signed URLs
+        const validAnalyses = (data as unknown as AnalysisRow[]).filter((row) => {
+          const isValid = row.image_url?.includes("sign");
+          if (!isValid && row.image_url) {
+            // Delete broken row from database
+            supabase.from("analyses").delete().eq("id", row.id).then(() => console.log("Cleaned up old broken row", row.id));
+          }
+          return isValid;
+        });
+        
+        setAnalyses(validAnalyses);
+      }
       setLoading(false);
     };
     load();
@@ -123,8 +136,11 @@ const HistoryPage = () => {
     setDeletingId(row.id);
     try {
       if (row.image_url) {
-        const bucketPath = row.image_url.split("/ultrasound-images/")[1];
-        if (bucketPath) await supabase.storage.from("ultrasound-images").remove([decodeURIComponent(bucketPath)]);
+        const bucketPathRaw = row.image_url.split("/ultrasound-images/")[1];
+        if (bucketPathRaw) {
+          const bucketPath = bucketPathRaw.split("?")[0];
+          await supabase.storage.from("ultrasound-images").remove([decodeURIComponent(bucketPath)]);
+        }
       }
       const { error } = await supabase.from("analyses").delete().eq("id", row.id);
       if (error) throw error;

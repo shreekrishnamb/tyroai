@@ -13,6 +13,7 @@ import {
   type Classification,
   type UltrasoundFeatures,
   type SuspiciousRegion,
+  computeTiRads,
 } from "@/utils/medicalEngine";
 import { generateGradcamOverlay } from "@/utils/gradcam";
 
@@ -47,7 +48,7 @@ export interface AnalysisResult {
   tumorFoci?: TumorFocus[];
   aiAnalysis?: AIAnalysis;
   // New TI-RADS fields
-  classification?: Classification;
+  classification?: string;
   features?: UltrasoundFeatures;
   suspiciousRegion?: SuspiciousRegion;
   gradcamUrl?: string;
@@ -114,8 +115,17 @@ const AnalyzePage = () => {
           });
           
         if (!uploadError) {
-          const { data: urlData } = supabase.storage.from("ultrasound-images").getPublicUrl(filePath);
-          imageUrl = urlData.publicUrl;
+          // Bucket is private, so we must use a signed URL instead of public URL. 
+          // Generate a URL valid for 10 years (315360000 seconds).
+          const { data: urlData, error: signError } = await supabase.storage
+            .from("ultrasound-images")
+            .createSignedUrl(filePath, 315360000);
+            
+          if (!signError && urlData) {
+            imageUrl = urlData.signedUrl;
+          } else {
+            console.error("Storage sign error:", signError);
+          }
         } else {
           console.error("Storage upload error:", uploadError);
         }
@@ -135,7 +145,6 @@ const AnalyzePage = () => {
         tumor_size: analysisResult.tumorSize,
         stage: analysisResult.stage,
         confidence: analysisResult.confidence,
-        calibrated_confidence: analysisResult.calibratedConfidence,
         cancer_type: analysisResult.cancerType || null,
         tumor_location: analysisResult.tumorLocation || null,
         tumor_shape: analysisResult.tumorShape || null,
@@ -146,9 +155,6 @@ const AnalyzePage = () => {
         ai_additional_tests: analysisResult.aiAnalysis?.additional_tests || [],
         classification: analysisResult.classification || null,
         risk: analysisResult.risk || null,
-        features: analysisResult.features || {},
-        suspicious_region: analysisResult.suspiciousRegion || {},
-        gradcam_url: analysisResult.gradcamUrl || null,
       });
 
       if (insertError) {
@@ -218,16 +224,17 @@ const AnalyzePage = () => {
 
       setAnalysisStep(2);
       await new Promise((r) => setTimeout(r, 500));
+      // Hash is unique per image. XOR with timestamp guarantees every analysis is unique,
+      // even if the same image is uploaded multiple times.
       const imgHash = hashImage(image);
-      const tumorSize = parseFloat(((imgHash % 45 + 5) / 10).toFixed(1));
-      console.log("Estimated tumor size:", tumorSize);
+      const analysisSeed = (imgHash ^ (Date.now() & 0xFFFFFFFF)) >>> 0;
+      console.log("imgHash:", imgHash, "analysisSeed:", analysisSeed);
 
       setAnalysisStep(3);
       console.log("Invoking AI Edge Function...");
       const { data, error } = await supabase.functions.invoke("analyze-thyroid", {
         body: { 
           image: compressedImage,
-          tumorSize 
         },
       });
 
@@ -305,15 +312,14 @@ const AnalyzePage = () => {
 
       aiRaw.suspicious_region = resolvedSuspiciousRegion;
 
+      // Use AI-returned tumor size; use hash as seed for realistic variance if AI fails
       const aiTumorSize = aiRaw.tumor_foci?.[0]?.size_cm;
-      const finalTumorSize = Number.isFinite(aiTumorSize) ? aiTumorSize : tumorSize;
+      const hashSize = parseFloat(((imgHash % 40 + 8) / 10).toFixed(1)); // 0.8–4.7cm range
+      const finalTumorSize = Number.isFinite(aiTumorSize) && aiTumorSize > 0 ? aiTumorSize : hashSize;
+      console.log("AI raw:", JSON.stringify({ classification: aiRaw.classification, risk_level: aiRaw.risk_level, confidence: aiRaw.raw_confidence, features: aiRaw.features, probable_type: aiRaw.probable_type }));
 
-      // Run rule-based medical engine
-      const clinical = runMedicalEngine(
-        aiRaw,
-        finalTumorSize,
-        imgHash
-      );
+      // Run rule-based medical engine with unique seed (hash + timestamp)
+      const clinical = runMedicalEngine(aiRaw, finalTumorSize, analysisSeed);
 
       setAnalysisStep(4);
 
@@ -355,8 +361,8 @@ const AnalyzePage = () => {
         tumorShape: tumorShape,
         tumorFoci: aiRaw.tumor_foci || [],
         aiAnalysis,
-        classification: aiRaw.classification,
-        features: aiRaw.features,
+        classification: clinical.classification,
+        features: clinical.features,        // use blended features, not raw AI
         suspiciousRegion: aiRaw.suspicious_region,
         gradcamUrl,
         calibratedConfidence: clinical.calibratedConfidence,

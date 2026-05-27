@@ -27,6 +27,11 @@ const classificationColors: Record<string, string> = {
   "Benign": "text-medical-success",
   "Suspicious": "text-medical-warning",
   "Highly Suspicious": "text-destructive",
+  "TI-RADS: TR1": "text-medical-success",
+  "TI-RADS: TR2": "text-medical-success",
+  "TI-RADS: TR3": "text-primary",
+  "TI-RADS: TR4": "text-medical-warning",
+  "TI-RADS: TR5": "text-destructive",
 };
 
 const riskColors: Record<string, string> = {
@@ -362,7 +367,7 @@ const AnalysisResults = ({ result, onReset }: { result: AnalysisResult; onReset:
     });
 
     // Footer on all pages
-    const pageCount = doc.internal.getNumberOfPages();
+    const pageCount = (doc as any).internal.getNumberOfPages?.() ?? doc.getNumberOfPages?.() ?? 1;
     for (let i = 1; i <= pageCount; i++) {
       doc.setPage(i);
       doc.setFontSize(8);
@@ -460,8 +465,8 @@ const AnalysisResults = ({ result, onReset }: { result: AnalysisResult; onReset:
         ))}
       </div>
 
-      {/* Classification + Confidence + Cancer Type cards */}
-      <div className="grid grid-cols-1 gap-4 sm:grid-cols-3">
+      {/* Classification + Cancer Type cards */}
+      <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
         {result.classification && (
           <motion.div
             initial={{ opacity: 0, y: 15 }}
@@ -473,11 +478,14 @@ const AnalysisResults = ({ result, onReset }: { result: AnalysisResult; onReset:
               <Brain className="h-5 w-5 text-primary" />
             </div>
             <p className="text-xs font-medium text-muted-foreground uppercase tracking-wider">TI-RADS Assessment</p>
-            <p className={`text-lg font-bold mt-1 ${result.classification === "Suspicious" ? "text-destructive" : (classificationColors[result.classification] || "text-foreground")}`}>
-              {result.classification === "Suspicious" ? "TI-RADS: TR5" : result.classification}
+            <p className={`text-lg font-bold mt-1 ${classificationColors[result.classification] || "text-foreground"}`}>
+              {result.classification}
             </p>
-            <p className={`text-[10px] mt-1 ${result.classification === "Suspicious" ? "text-destructive font-medium" : "text-muted-foreground"}`}>
-              {result.classification === "Suspicious" ? "Risk Level: Highly Suspicious" : "Structured imaging classification"}
+            <p className="text-[10px] mt-1 text-muted-foreground">
+              {(result.classification as string) === "TI-RADS: TR5" ? "Highly Suspicious — FNA biopsy recommended" :
+               (result.classification as string) === "TI-RADS: TR4" ? "Moderately Suspicious — close follow-up advised" :
+               (result.classification as string) === "TI-RADS: TR3" ? "Mildly Suspicious — 6-month follow-up" :
+               "Low risk — routine monitoring"}
             </p>
           </motion.div>
         )}
@@ -492,27 +500,12 @@ const AnalysisResults = ({ result, onReset }: { result: AnalysisResult; onReset:
               <FileType className="h-5 w-5 text-primary" />
             </div>
             <p className="text-xs font-medium text-muted-foreground uppercase tracking-wider">Probable Type</p>
-            <p className="text-sm font-bold text-foreground mt-1">Tentative</p>
+            <p className="text-sm font-bold text-foreground mt-1">
+              {result.cancerType ? `${result.cancerType.replace(/\s*\(tentative\)/i, '')} (tentative)` : "Tentative"}
+            </p>
             <p className="text-[10px] text-medical-warning mt-1 font-medium">Biopsy required for confirmation</p>
           </motion.div>
         )}
-        <motion.div
-          initial={{ opacity: 0, y: 15 }}
-          animate={{ opacity: 1, y: 0 }}
-          transition={{ delay: 0.6 }}
-          className="rounded-2xl border border-border/50 bg-card p-5 shadow-card"
-        >
-          <div className="mb-3 flex h-10 w-10 items-center justify-center rounded-xl bg-secondary">
-            <Info className="h-5 w-5 text-primary" />
-          </div>
-          <p className="text-xs font-medium text-muted-foreground uppercase tracking-wider">Diagnostic Confidence</p>
-          <p className="text-xl font-bold text-foreground mt-1">
-            {result.calibratedConfidence ?? result.confidence}%
-          </p>
-          <p className="text-[10px] text-medical-warning mt-1">
-            {result.clinicalCertainty || "Requires biopsy confirmation"}
-          </p>
-        </motion.div>
       </div>
 
       {/* Location + Shape */}
